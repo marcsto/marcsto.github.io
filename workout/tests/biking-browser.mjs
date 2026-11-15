@@ -33,18 +33,27 @@ let rows = [
  ...['Benchpress','Squats','Rows','Lunges'].map((name,i)=>({id:'s'+i,exerciseName:name,reps:8,weight:100,timestamp:date}))
 ];
 let publish;
+const stepSource = new Date(date); stepSource.setDate(stepSource.getDate()-2);
+const stepRows = Array.from({length:7}, (_, i) => {
+ const day = new Date(date); day.setDate(day.getDate()+1-i);
+ return {date:key(day),steps:8500,zoneId:'America/Los_Angeles',sourceAppName:'com.gdjztech.ringconn',syncedAt:new Date(),readAt:new Date(),sourceLatestRecordAt:stepSource,hasSourceTimestamp:true};
+});
 export const getFirestorePersistenceStatus = () => 'enabled';
 export const watchAuth = cb => { cb({uid:'fixture'}); return ()=>{}; };
 export const signInWithGoogle = async () => {};
 export const subscribeWorkouts = async (_, cb) => { publish=cb; cb(rows); return ()=>{}; };
-export const subscribeDailySteps = async (_, __, cb) => {cb([{date:key(date),steps:8500}],{fromCache:false});return ()=>{};};
+export const subscribeDailySteps = async (_, __, cb, onError) => {
+ window.testStepCache = fromCache => cb(stepRows,{fromCache});
+ window.testStepError = () => onError(new Error('Fixture connection error'));
+ window.testStepCache(false); return ()=>{};
+};
 export const getWorkoutsForExercise = async (_, name) => rows.filter(r=>r.exerciseName===name);
 export const addWorkoutSet = async (_, row) => { window.savedWorkout=row; rows.push({...row,id:'saved'}); publish?.(rows); };
 export const deleteWorkoutSet = async () => {};
 `;
 const browser = await chromium.launch({ channel: "chrome", headless: true });
 try {
-  const context = await browser.newContext();
+  const context = await browser.newContext({ timezoneId: "America/Los_Angeles" });
   await context.route("**/workout/firebase.js*", (route) => route.fulfill({ contentType: "text/javascript", body: fakeFirebase }));
   const page = await context.newPage();
   const errors = [];
@@ -54,6 +63,22 @@ try {
     await page.goto(`${base}calendar.html`);
     await page.locator(".bike-line").first().waitFor();
     assert.equal(await page.locator(".calendar-cell").count(), 28);
+    await page.waitForFunction(() => document.querySelectorAll("button.steps-line").length === 7);
+    assert.equal(await page.locator("button.steps-line.is-warning").count(), 4);
+    const savedSteps = page.locator("button.steps-line:not(.is-warning)").first();
+    assert.match(await savedSteps.getAttribute("title"), /saved total/);
+    await savedSteps.click();
+    assert.match(await page.locator("#stepsDetailText").innerText(), /checked after the day ended/);
+    await page.keyboard.press("Escape");
+    if (width === 390) {
+      await page.evaluate(() => window.testStepCache(true));
+      assert.equal(await page.locator("button.steps-line.is-warning").count(), 7);
+      assert.match(await page.locator("button.steps-line").first().getAttribute("title"), /Cached/);
+      await page.evaluate(() => window.testStepError());
+      assert.match(await page.locator("button.steps-line").first().getAttribute("title"), /unable to verify sync status/);
+      await page.evaluate(() => window.testStepCache(false));
+      assert.equal(await page.locator("button.steps-line.is-warning").count(), 4);
+    }
     const card = page.locator(".bike-line").filter({ hasText: "5.51 mi" });
     assert.match(await card.innerText(), /63 W/);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);

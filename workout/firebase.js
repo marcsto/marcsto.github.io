@@ -1,4 +1,4 @@
-import { dailyStepsFromData } from "./step-freshness.js";
+import { dailyStepsFromData } from "./step-freshness.js?v=20261114-1";
 import { isBiking, normalizeCycling } from "./biking.js";
 import { initializeApp } from "https://www.gstatic.com/firebasejs/12.13.0/firebase-app.js";
 import {

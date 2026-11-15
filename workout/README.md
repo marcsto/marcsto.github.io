@@ -39,6 +39,12 @@ When the user provides a new workout photo:
 
 Photo records store an explicit `workoutDate`. The timestamp is a sorting anchor when the time is unknown, not an asserted workout time. Original photos stay private and are not uploaded. Once the feature is deployed, future imports are database-only and require no site deployment.
 
+## Walking sync status
+
+The companion uploads a shared newest-source-record timestamp with each daily total. That timestamp describes the source as a whole. It must not make every historical day look stale when recent source records stop arriving.
+
+For today, the calendar warns after six hours without a check or 24 hours without a recent source record. For past dates, it warns if the total was last read before that day ended, or if the delayed source has not reached the end of that date. Older totals checked after their day ended stay labeled as saved; this does not guarantee every source record is complete. Day boundaries use the upload's `zoneId`, including daylight-saving transitions. Cached data, missing metadata, and failed subscriptions remain distinguishable from verified server reads. The original step counts are never changed by these display rules.
+
 ## Checks
 
 `node --test workout/tests/*.test.mjs`

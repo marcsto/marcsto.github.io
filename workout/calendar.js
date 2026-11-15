@@ -10,8 +10,8 @@ import {
   subscribeDailySteps,
   subscribeWorkouts,
   watchAuth
-} from "./firebase.js?v=20261021-1";
-import { getStepFreshness } from "./step-freshness.js?v=20260918-1";
+} from "./firebase.js?v=20261114-1";
+import { getStepDayFreshness } from "./step-freshness.js?v=20261114-1";
 import { isBiking, bikeNumber, bikeSummaryLines, bikeDetailMetrics, workoutDateKey } from "./biking.js";
 
 const CALENDAR_DAYS = 28;
@@ -322,7 +322,7 @@ function getDailyStepFreshness(dailySteps) {
   } else if (!calendarState.stepsLoaded) {
     freshness = { message: "Steps: loading", detail: "", tone: "" };
   } else {
-    freshness = getStepFreshness(dailySteps ? [dailySteps] : []);
+    freshness = getStepDayFreshness(dailySteps);
     if (calendarState.stepsFromCache) {
       freshness.message = `Cached · ${freshness.message}`;
       freshness.detail = `Showing saved data; waiting for a server connection. ${freshness.detail}`;

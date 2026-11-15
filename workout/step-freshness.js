@@ -18,6 +18,8 @@ export function dailyStepsFromData(data, id) {
     date: data.date || id,
     steps: Math.max(0, Math.round(Number(data.steps) || 0)),
     sourceAppName: data.sourceAppName || "",
+    sourceAppPackage: data.sourceAppPackage || "",
+    zoneId: data.zoneId || "",
     syncedAt: optionalTimestampToDate(data.syncedAt),
     readAt: optionalTimestampToDate(data.readAt),
     sourceLatestRecordAt: optionalTimestampToDate(data.sourceLatestRecordAt),
@@ -39,7 +41,7 @@ export function getStepFreshness(rows, now = new Date()) {
     };
   }
 
-  const source = latest.sourceAppName || "Step source";
+  const source = stepSourceName(latest);
   const checkedAt = latest.readAt || latest.syncedAt;
   const sourceAt = latest.sourceLatestRecordAt;
   const syncStale = now - checkedAt >= SYNC_STALE_MS;
@@ -72,6 +74,61 @@ export function getStepFreshness(rows, now = new Date()) {
       : `Steps checked ${relativeAge(checkedAt, now)} · ${source} record ${relativeAge(sourceAt, now)}`,
     detail: `${timestamps} ${advice} Freshness warnings start after 6 hours without a check or 24 hours without a recent source record. A recent record does not guarantee every day's total is complete.`.trim()
   };
+}
+
+// A source timestamp describes the whole upload, not each day's total. Once a
+// past day was checked after it ended, newer sync delays do not age that day.
+export function getStepDayFreshness(row, now = new Date()) {
+  const currentStatus = getStepFreshness(row ? [row] : [], now);
+  if (!row?.syncedAt || !/^\d{4}-\d{2}-\d{2}$/.test(row.date || "")) return currentStatus;
+  const checkedAt = row.readAt || row.syncedAt;
+  const sourceAt = row.sourceLatestRecordAt;
+  const dayOf = (date) => dateInZone(date, row.zoneId);
+  if (row.date >= dayOf(now)) return currentStatus;
+  if ([checkedAt, row.syncedAt, sourceAt].some((date) => date && date - now > 5 * 60 * 1000)) return currentStatus;
+
+  const source = stepSourceName(row);
+  const timestamps = `Last checked: ${checkedAt.toLocaleString()}. Uploaded: ${row.syncedAt.toLocaleString()}.`
+    + (sourceAt ? ` Newest ${source} step record ends: ${sourceAt.toLocaleString()}.` : "");
+  if (dayOf(checkedAt) <= row.date) {
+    return {
+      tone: "warning",
+      message: "Steps: this day may be incomplete",
+      detail: `${timestamps} This total was last checked before the day ended. Run Workout Step Sync to refresh it.`
+    };
+  }
+  if (sourceAt && now - sourceAt >= SOURCE_STALE_MS && dayOf(sourceAt) <= row.date) {
+    return {
+      tone: "warning",
+      message: `Steps: ${source} has not caught up to this day`,
+      detail: `${timestamps} The newest source record is before the end of this day, so this total may be incomplete. Open ${source} to sync with Health Connect, then run Workout Step Sync.`
+    };
+  }
+  if (!sourceAt && row.hasSourceTimestamp) return currentStatus;
+  return {
+    tone: "ok",
+    message: `Steps: saved total for ${row.date}`,
+    detail: `${timestamps} This daily total was checked after the day ended. A delay in newer step records does not by itself make this older total out of sync.`
+      + (!sourceAt ? " This upload did not report source freshness." : "")
+      + " Saved totals can still change if the source adds or corrects records."
+  };
+}
+
+function stepSourceName(row) {
+  const name = row.sourceAppName || row.sourceAppPackage;
+  return name === "com.gdjztech.ringconn" ? "RingConn" : name || "Step source";
+}
+
+function dateInZone(date, zoneId) {
+  const options = { year: "numeric", month: "2-digit", day: "2-digit" };
+  let formatter;
+  try {
+    formatter = new Intl.DateTimeFormat("en-CA", { ...options, ...(zoneId ? { timeZone: zoneId } : {}) });
+  } catch {
+    formatter = new Intl.DateTimeFormat("en-CA", options);
+  }
+  const parts = Object.fromEntries(formatter.formatToParts(date).map(({ type, value }) => [type, value]));
+  return `${parts.year}-${parts.month}-${parts.day}`;
 }
 
 function relativeAge(date, now) {
