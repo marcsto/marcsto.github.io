@@ -36,10 +36,18 @@
       "Recommended action",
       "Button to learn more as information becomes available"
     ],
-    "announcementSource": "https://blog.google/products-and-platforms/platforms/android/android-earthquake-alerts-expansion-2026/",
+    "announcementSource": "https://blog.google/products-and-platforms/platforms/android/android-earthquake-alerts-expansion-2026/"
+  },
+  "coverageSnapshot": {
+    "asOf": "2026-11-28",
+    "helpCenterEntries": 214,
     "availabilitySource": "https://support.google.com/android/answer/9319337?hl=en",
     "availabilitySnapshot": "android-earthquake-alerts-coverage-2026.json",
-    "notes": "Google describes current availability as more than 200 countries and regions. The exact Help Center entry count is a dated snapshot, not a fixed product total."
+    "latestLaunch": {
+      "region": "Italy",
+      "date": "2026-11-19",
+      "source": "https://blog.google/intl/it-it/prodotti/android-chrome-play/il-sistema-di-allerte-terremoti-di-android-e-ora-disponibile-anche-in-italia/"
+    }
   },
   "magnitudeAccuracy": {
     "firstEstimateMedianAbsoluteErrorInitial": 0.5,
