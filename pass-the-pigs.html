@@ -262,6 +262,13 @@ gtag('config', 'G-DHDFQ2KFXP');</script>
              box-shadow: 0 0 0 #1976d2, inset 0 2px 5px rgba(0,0,0,0.2);
         }
 
+        #bank-btn:disabled {
+            opacity: 0.45;
+            cursor: not-allowed;
+            transform: none;
+            box-shadow: none;
+        }
+
         .waiting-msg {
             font-size: 1.2rem;
             color: #ccc;
@@ -483,7 +490,7 @@ gtag('config', 'G-DHDFQ2KFXP');</script>
         <div id="controls-area">
             <div id="active-controls" class="control-row" style="display:none;">
                 <button id="roll-btn" class="btn">ROLL</button>
-                <button id="bank-btn" class="btn">BANK</button>
+                <button id="bank-btn" class="btn" disabled>BANK</button>
             </div>
             <div id="waiting-controls" style="display:none;">
                 <div class="waiting-msg">Waiting for <span id="waiting-for-name">...</span></div>
@@ -504,6 +511,8 @@ gtag('config', 'G-DHDFQ2KFXP');</script>
         </div>
     </div>
 
+    <script src="assets/js/pigs-rules.js"></script>
+
     <!-- Firebase SDKs -->
     <script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-app.js"></script>
     <script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-database.js"></script>
@@ -518,16 +527,7 @@ gtag('config', 'G-DHDFQ2KFXP');</script>
 
         // --- GAME CONSTANTS ---
         const CLIENT_VERSION = 1;
-        const POSITIONS = {
-            SIDER_NO_DOT: { name: "Sider (No Dot)", value: 0, weight: 30, img: 'images/pigs/sider.png' },
-            SIDER_DOT_UP: { name: "Sider (Dot Up)", value: 0, weight: 30, img: 'images/pigs/sider_dot.png' },
-            RAZORBACK: { name: "Razorback", value: 5, weight: 20, img: 'images/pigs/razorback.png' },
-            TROTTER: { name: "Trotter", value: 5, weight: 9, img: 'images/pigs/trotter.png' },
-            SNOUT: { name: "Snout", value: 10, weight: 3, img: 'images/pigs/snout.png' },
-            JOWLER: { name: "Leaning Jowler", value: 15, weight: 1, img: 'images/pigs/leaning_jowler.png' }
-        };
-        // Normalize weights sum = 93
-        const TOTAL_WEIGHT = 93;
+        const { POSITIONS, rollDice, calculateResult } = PigsRules;
 
         // --- STATE ---
         let state = {
@@ -849,111 +849,6 @@ gtag('config', 'G-DHDFQ2KFXP');</script>
             return false;
         }
 
-        // --- LOGIC: PROBABILITIES & SCORING ---
-
-        function getPigPosition() {
-            const rand = Math.random() * TOTAL_WEIGHT; // 0 to 103
-            let cumulative = 0;
-
-            // Order matters only for accumulation, matches POSITIONS definition order
-            // SIDER_NO_DOT (35)
-            cumulative += POSITIONS.SIDER_NO_DOT.weight;
-            if (rand < cumulative) return 'SIDER_NO_DOT';
-
-            // SIDER_DOT_UP (35)
-            cumulative += POSITIONS.SIDER_DOT_UP.weight;
-            if (rand < cumulative) return 'SIDER_DOT_UP';
-
-            // RAZORBACK (20)
-            cumulative += POSITIONS.RAZORBACK.weight;
-            if (rand < cumulative) return 'RAZORBACK';
-
-            // TROTTER (9)
-            cumulative += POSITIONS.TROTTER.weight;
-            if (rand < cumulative) return 'TROTTER';
-
-            // SNOUT (3)
-            cumulative += POSITIONS.SNOUT.weight;
-            if (rand < cumulative) return 'SNOUT';
-
-            // JOWLER (1)
-            return 'JOWLER';
-        }
-
-        function rollDice() {
-            // 1. Oinker Override Check (0.5%)
-            if (Math.random() < 0.001) {
-                return { type: 'OINKER' };
-            }
-
-            const p1Key = getPigPosition();
-            const p2Key = getPigPosition();
-
-            return {
-                type: 'NORMAL',
-                pig1: p1Key,
-                pig2: p2Key
-            };
-        }
-
-        function calculateResult(roll) {
-            if (roll.type === 'OINKER') {
-                return {
-                    score: 0,
-                    text: "Makin' Bacon! (Touching Pigs)",
-                    effect: 'OINKER' // Reset Total Score, End Turn
-                };
-            }
-
-            const p1 = POSITIONS[roll.pig1];
-            const p2 = POSITIONS[roll.pig2];
-            const p1Key = roll.pig1;
-            const p2Key = roll.pig2;
-
-            let resultScore = 0;
-            let resultText = `${p1.name} + ${p2.name}`;
-            let effect = 'CONTINUE';
-
-            // Check Pig Out (Mixed Siders)
-            const isP1Sider = p1Key === 'SIDER_NO_DOT' || p1Key === 'SIDER_DOT_UP';
-            const isP2Sider = p2Key === 'SIDER_NO_DOT' || p2Key === 'SIDER_DOT_UP';
-
-            if (isP1Sider && isP2Sider && p1Key !== p2Key) {
-                return {
-                    score: 0,
-                    text: "PIG OUT! (Mixed Siders)",
-                    effect: 'PIG_OUT' // Reset Round Score, End Turn
-                };
-            }
-
-            // Check Sider Point (Same Siders)
-            if (isP1Sider && isP2Sider && p1Key === p2Key) {
-                return {
-                    score: 1,
-                    text: "Sider Point! (Double Sider)",
-                    effect: 'CONTINUE'
-                };
-            }
-
-            // Check Double Special
-            if (p1Key === p2Key && !isP1Sider) {
-                const score = (p1.value + p2.value) * 2;
-                return {
-                    score: score,
-                    text: `Double ${p1.name}!`,
-                    effect: 'CONTINUE'
-                };
-            }
-
-            // Mixed
-            resultScore = p1.value + p2.value;
-            return {
-                score: resultScore,
-                text: resultText,
-                effect: 'CONTINUE'
-            };
-        }
-
         // --- FIREBASE LOGIC ---
 
         function joinGame() {
@@ -1132,6 +1027,7 @@ gtag('config', 'G-DHDFQ2KFXP');</script>
                 let updates = { ...currentData };
                 const idx = updates.currentTurnIndex;
                 const rScore = updates.roundScore || 0;
+                if (rScore <= 0) return;
 
                 if (updates.players && updates.players[idx]) {
                     updates.players[idx].score = (updates.players[idx].score || 0) + rScore;
@@ -1312,6 +1208,7 @@ gtag('config', 'G-DHDFQ2KFXP');</script>
             }
 
             ui.roundScore.textContent = state.roundScore;
+            ui.bankBtn.disabled = state.roundScore <= 0;
 
             // Handle Controls visibility
             ui.activeControls.style.display = 'none';

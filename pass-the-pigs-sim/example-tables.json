@@ -1,0 +1,9 @@
+[
+  {
+    "name": "Our table",
+    "humans": [
+      { "kind": "pressure", "base": 20, "cuts": [60, 85], "targets": [30, 100] },
+      { "kind": "noisy", "target": 25, "spread": 5 }
+    ]
+  }
+]
