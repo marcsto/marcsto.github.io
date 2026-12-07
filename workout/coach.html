@@ -1,0 +1,279 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="theme-color" content="#101820">
+    <title>Workout Coach</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@24,500,1,0">
+    <link rel="stylesheet" href="styles.css?v=20261206-1">
+    <link rel="stylesheet" href="coach.css?v=20261206-1">
+    <script type="module" src="coach.js?v=20261206-1"></script>
+    <script type="module" src="fullscreen.js"></script>
+  </head>
+  <body class="coach-body">
+    <div class="app-shell coach-shell">
+      <header class="topbar">
+        <div class="title-block">
+          <span class="kicker">Workout</span>
+          <h1>Coach</h1>
+        </div>
+        <div class="sync-block">
+          <a class="icon-text-button compact-link" href="index.html">
+            <span class="material-symbols-rounded" aria-hidden="true">add_circle</span>
+            <span>Log</span>
+          </a>
+          <a class="icon-text-button compact-link" href="calendar.html">
+            <span class="material-symbols-rounded" aria-hidden="true">calendar_month</span>
+            <span>History</span>
+          </a>
+          <a class="icon-text-button compact-link" href="progress.html">
+            <span class="material-symbols-rounded" aria-hidden="true">monitoring</span>
+            <span>Progress</span>
+          </a>
+          <button id="chatToggleButton" class="icon-text-button compact-link coach-chat-trigger" type="button">
+            <span class="material-symbols-rounded" aria-hidden="true">chat</span>
+            <span>Chat</span>
+          </button>
+          <span id="coachStatus" class="sync-status" aria-live="polite">Loading</span>
+          <button id="signInButton" class="icon-text-button" type="button">
+            <span class="material-symbols-rounded" aria-hidden="true">account_circle</span>
+            <span>Sign in</span>
+          </button>
+        </div>
+      </header>
+
+      <main class="coach-main">
+        <section id="signedOutState" class="coach-card empty-state" hidden>
+          <h2>Sign in to load your plan</h2>
+          <p class="muted">Your personalized workout plan, timers, and coach chat are stored privately in your account.</p>
+          <button id="emptySignInButton" class="primary-cta" type="button">
+            <span class="material-symbols-rounded" aria-hidden="true">login</span>
+            <span>Sign in with Google</span>
+          </button>
+        </section>
+
+        <section id="noPlanState" class="coach-card empty-state" hidden>
+          <h2>No plan synced yet</h2>
+          <p class="muted">Push your plan from your coaching workspace or send a message in Coach Chat to get started.</p>
+        </section>
+
+        <!-- DASHBOARD VIEW -->
+        <section id="dashboardView" class="coach-view" hidden>
+          <div id="modeBanner" class="mode-banner" hidden>
+            <div class="mode-banner-text">
+              <span id="modeBadge" class="mode-badge">Phase 1</span>
+              <span id="scheduleNotes" class="mode-notes"></span>
+            </div>
+            <button id="toggleTravelButton" class="subtle-pill-button" type="button">Travel Mode</button>
+          </div>
+
+          <section class="weekly-strip" aria-label="Weekly progress">
+            <div class="week-pill" id="pillStrength">
+              <span class="week-pill-label">Strength</span>
+              <strong class="week-pill-val">0/3</strong>
+            </div>
+            <div class="week-pill" id="pillCardio">
+              <span class="week-pill-label">Cardio</span>
+              <strong class="week-pill-val">0/3</strong>
+            </div>
+            <div class="week-pill" id="pillPrimer">
+              <span class="week-pill-label">Primer</span>
+              <strong class="week-pill-val">0/6</strong>
+            </div>
+            <div class="week-pill" id="pillFoot">
+              <span class="week-pill-label">Foot Armor</span>
+              <strong class="week-pill-val">0/3</strong>
+            </div>
+          </section>
+
+          <section id="upNextCard" class="coach-card up-next-card">
+            <div class="up-next-head">
+              <span class="eyebrow">Up Next</span>
+              <span id="upNextDuration" class="duration-chip"></span>
+            </div>
+            <h2 id="upNextTitle">Loading...</h2>
+            <p id="upNextReason" class="muted"></p>
+            <div id="upNextPreview" class="exercise-preview-chips"></div>
+            <button id="startUpNextButton" class="primary-cta" type="button">
+              <span class="material-symbols-rounded" aria-hidden="true">play_arrow</span>
+              <span>Start Workout</span>
+            </button>
+          </section>
+
+          <section class="coach-section">
+            <div class="section-header">
+              <h3>All Workouts</h3>
+              <span class="muted small">Tap any session to start or swap</span>
+            </div>
+            <div id="workoutList" class="workout-list"></div>
+          </section>
+
+          <section class="coach-card pain-card" id="painPulseCard">
+            <div class="section-header">
+              <h3>Daily Pain Pulse</h3>
+              <span id="painSavedBadge" class="muted small">0 = none · 10 = severe</span>
+            </div>
+            <div class="pain-grid">
+              <label class="pain-slider-row">
+                <span>Low Back <output id="painBackVal">0</output></span>
+                <input id="painBack" type="range" min="0" max="10" step="1" value="0">
+              </label>
+              <label class="pain-slider-row">
+                <span>Right Hip <output id="painHipVal">0</output></span>
+                <input id="painHip" type="range" min="0" max="10" step="1" value="0">
+              </label>
+              <label class="pain-slider-row">
+                <span>Heel Nerve <output id="painHeelVal">0</output></span>
+                <input id="painHeel" type="range" min="0" max="10" step="1" value="0">
+              </label>
+              <label class="pain-slider-row">
+                <span>Right Shoulder <output id="painShoulderVal">0</output></span>
+                <input id="painShoulder" type="range" min="0" max="10" step="1" value="0">
+              </label>
+            </div>
+            <div class="pain-footer">
+              <input id="painNote" class="text-input" type="text" placeholder="Optional note (e.g., felt great after hang)">
+              <button id="savePainButton" class="secondary-cta" type="button">Save Check-in</button>
+            </div>
+          </section>
+        </section>
+
+        <!-- GUIDED WORKOUT PLAYER VIEW -->
+        <section id="playerView" class="coach-view" hidden>
+          <div class="player-topbar">
+            <button id="exitPlayerButton" class="back-button" type="button">
+              <span class="material-symbols-rounded" aria-hidden="true">arrow_back</span>
+              <span>Plan</span>
+            </button>
+            <div class="player-title-wrap">
+              <h2 id="playerWorkoutTitle"></h2>
+              <span id="playerProgressLabel" class="muted small"></span>
+            </div>
+          </div>
+
+          <div id="exerciseStepper" class="exercise-stepper" role="tablist"></div>
+
+          <div id="restBanner" class="rest-banner" hidden>
+            <div class="rest-banner-left">
+              <span class="material-symbols-rounded" aria-hidden="true">timer</span>
+              <span>Rest: <strong id="restRemaining">1:30</strong></span>
+            </div>
+            <div class="rest-banner-actions">
+              <button id="restAdd15" class="mini-pill" type="button">+15s</button>
+              <button id="restSkip" class="mini-pill" type="button">Skip</button>
+            </div>
+          </div>
+
+          <article class="coach-card exercise-card">
+            <div class="exercise-card-head">
+              <div>
+                <span id="exerciseSetBadge" class="eyebrow"></span>
+                <h3 id="exerciseName"></h3>
+              </div>
+              <span id="prefillSourceBadge" class="source-chip"></span>
+            </div>
+
+            <div class="visual-box">
+              <div id="exerciseVisual" class="visual-svg"></div>
+              <p id="exerciseCue" class="safety-cue"></p>
+            </div>
+
+            <div id="historyStrip" class="history-strip" hidden></div>
+
+            <!-- TIMED EXERCISE CONTROLS -->
+            <div id="timerPanel" class="timer-panel" hidden>
+              <div class="timer-ring-box">
+                <span id="timerPhaseLabel" class="timer-phase">Ready</span>
+                <strong id="timerDisplay" class="timer-digits">0:25</strong>
+                <span id="timerSubLabel" class="muted small"></span>
+              </div>
+              <div class="timer-actions">
+                <button id="timerStartButton" class="primary-cta" type="button">
+                  <span class="material-symbols-rounded" aria-hidden="true">play_arrow</span>
+                  <span>Start Timer</span>
+                </button>
+                <button id="timerResetButton" class="secondary-cta" type="button">Reset</button>
+                <button id="timerQuickLogButton" class="subtle-pill-button" type="button">Log Done</button>
+              </div>
+            </div>
+
+            <!-- REPS / WEIGHT / DURATION CONTROLS -->
+            <div id="repsWeightPanel" class="reps-weight-panel" hidden>
+              <button id="logSetButton" class="primary-cta log-set-cta" type="button">
+                <span class="material-symbols-rounded" aria-hidden="true">check_circle</span>
+                <span id="logSetLabel">Log Set</span>
+              </button>
+
+              <div class="metric-control">
+                <button id="coachRepsDown" class="step-button" type="button">-1</button>
+                <label class="slider-block" for="coachRepsSlider">
+                  <span class="metric-label">
+                    <span id="coachRepsLabel">Reps</span>
+                    <output id="coachRepsValue" for="coachRepsSlider">10</output>
+                  </span>
+                  <input id="coachRepsSlider" type="range" min="1" max="30" step="1" value="10">
+                </label>
+                <button id="coachRepsUp" class="step-button" type="button">+1</button>
+              </div>
+
+              <div id="coachWeightControl" class="metric-control">
+                <button id="coachWeightDown" class="step-button wide-step" type="button">-2.5 lb</button>
+                <label class="slider-block" for="coachWeightSlider">
+                  <span class="metric-label">
+                    <span>Weight</span>
+                    <output id="coachWeightValue" for="coachWeightSlider">0 lb</output>
+                  </span>
+                  <input id="coachWeightSlider" type="range" min="0" max="150" step="2.5" value="0">
+                </label>
+                <button id="coachWeightUp" class="step-button wide-step" type="button">+2.5 lb</button>
+              </div>
+
+              <div id="coachStatusLine" class="entry-status" aria-live="polite"></div>
+            </div>
+
+            <div id="todaySetsList" class="today-sets-list" hidden></div>
+          </article>
+
+          <div class="player-footer">
+            <button id="prevExerciseButton" class="secondary-cta" type="button">Previous</button>
+            <button id="nextExerciseButton" class="primary-cta" type="button">Next Exercise</button>
+          </div>
+        </section>
+      </main>
+    </div>
+
+    <!-- SHARED COACH CHAT DRAWER -->
+    <dialog id="chatDialog" class="chat-dialog" aria-labelledby="chatHeading">
+      <div class="chat-shell">
+        <header class="chat-header">
+          <div>
+            <h2 id="chatHeading">Coach Chat</h2>
+            <span class="muted small">Shared with Antigravity · Edits your live plan</span>
+          </div>
+          <button id="closeChatButton" class="icon-text-button" type="button">
+            <span class="material-symbols-rounded" aria-hidden="true">close</span>
+          </button>
+        </header>
+
+        <div id="chatMessages" class="chat-messages"></div>
+
+        <div class="chat-quick-chips">
+          <button class="quick-chip" type="button" data-prompt="Missed today due to work — adjust my plan for the rest of the week.">Missed today</button>
+          <button class="quick-chip" type="button" data-prompt="Switch my plan to Travel Mode for this week.">Travel mode</button>
+          <button class="quick-chip" type="button" data-prompt="How did my workouts and Foodpix nutrition look over the last 7 days?">7-day review</button>
+          <button class="quick-chip" type="button" data-prompt="My lower back or right hip felt tight today — how should I modify?">Feeling tight</button>
+        </div>
+
+        <form id="chatForm" class="chat-form">
+          <input id="chatInput" class="text-input" type="text" placeholder="Ask your coach or request a plan tweak..." autocomplete="off" required>
+          <button id="chatSendButton" class="primary-cta chat-send" type="submit">
+            <span class="material-symbols-rounded" aria-hidden="true">send</span>
+          </button>
+        </form>
+      </div>
+    </dialog>
+  </body>
+</html>

@@ -7,7 +7,8 @@ export const DEFAULT_EXERCISES = [
   { name: "Rows", icon: "rowing", shortName: "ROW", color: "#78bdf4", tint: "#142b43" },
   { name: "Abs", icon: "self_improvement", shortName: "ABS", color: "#f4c56f", tint: "#3a2b13" },
   { name: "VR", icon: "sports_esports", shortName: "VR", type: "duration", color: "#d785ef", tint: "#351a42" },
-  { name: "Biking", icon: "directions_bike", shortName: "BIKE", type: "duration", color: "#7bdc7b", tint: "#1b351e" }
+  { name: "Biking", icon: "directions_bike", shortName: "BIKE", type: "duration", color: "#7bdc7b", tint: "#1b351e" },
+  { name: "Rehab", icon: "healing", shortName: "RHB", color: "#5cd6c8", tint: "#123133" }
 ];
 
 export function getExerciseByName(exerciseName) {

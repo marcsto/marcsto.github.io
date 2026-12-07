@@ -21,6 +21,7 @@ import {
   getFirestore,
   onSnapshot,
   query,
+  setDoc,
   where
 } from "https://www.gstatic.com/firebasejs/12.13.0/firebase-firestore.js";
 
@@ -83,12 +84,14 @@ export async function signInWithGoogle() {
 export async function addWorkoutSet(userId, workout) {
   await firestoreReady;
   const cycling = isBiking(workout.exerciseName) ? normalizeCycling(workout.cycling, { strict: true }) : {};
+  const coach = workout.coach && typeof workout.coach === "object" ? workout.coach : null;
   return addDoc(workoutsCollection(userId), {
     exerciseName: workout.exerciseName,
     reps: Number(workout.reps) || 0,
     weight: Number(workout.weight) || 0,
     timestamp: Timestamp.fromDate(workout.timestamp || new Date()),
-    ...(Object.keys(cycling).length ? { cycling } : {})
+    ...(Object.keys(cycling).length ? { cycling } : {}),
+    ...(coach ? { coach } : {})
   });
 }
 
@@ -139,10 +142,102 @@ function workoutFromDocument(documentSnapshot) {
     reps: Number(data.reps) || 0,
     weight: Number(data.weight) || 0,
     cycling: isBiking(data.exerciseName) ? normalizeCycling(data.cycling) : {},
+    coach: data.coach || null,
     workoutDate: data.workoutDate || null,
     source: data.source || null,
     timestamp: timestampToDate(data.timestamp)
   };
+}
+
+export async function subscribeCoachPlan(userId, onNext, onError) {
+  await firestoreReady;
+  return onSnapshot(doc(db, "users", userId, "coach", "plan"), (snapshot) => {
+    if (!snapshot.exists()) {
+      onNext(null);
+      return;
+    }
+    const data = snapshot.data();
+    let parsed = null;
+    if (typeof data.planJson === "string") {
+      try {
+        parsed = JSON.parse(data.planJson);
+      } catch {
+        parsed = null;
+      }
+    }
+    onNext(parsed);
+  }, onError);
+}
+
+export async function saveCoachPlan(userId, plan, updatedBy = "web") {
+  await firestoreReady;
+  const nowIso = new Date().toISOString();
+  const next = {
+    ...plan,
+    updatedAt: nowIso.slice(0, 10),
+    updatedAtIso: nowIso,
+    updatedBy
+  };
+  await setDoc(doc(db, "users", userId, "coach", "plan"), {
+    version: Number(next.version) || 1,
+    mode: String(next.mode || "phase-1"),
+    updatedAt: next.updatedAt,
+    updatedAtIso: nowIso,
+    updatedBy,
+    planJson: JSON.stringify(next)
+  }, { merge: true });
+  return next;
+}
+
+export async function subscribeCoachMessages(userId, onNext, onError) {
+  await firestoreReady;
+  return onSnapshot(collection(db, "users", userId, "coachMessages"), (snapshot) => {
+    const messages = snapshot.docs.map((snap) => ({
+      id: snap.id,
+      ...snap.data()
+    })).sort((a, b) => String(a.createdAt || "").localeCompare(String(b.createdAt || "")));
+    onNext(messages);
+  }, onError);
+}
+
+export async function sendCoachMessage(userId, text) {
+  await firestoreReady;
+  const nowIso = new Date().toISOString();
+  return addDoc(collection(db, "users", userId, "coachMessages"), {
+    role: "user",
+    text: String(text || "").trim(),
+    reply: "",
+    status: "pending",
+    source: "web",
+    planUpdated: false,
+    planChangeSummary: "",
+    createdAt: nowIso,
+    updatedAt: nowIso
+  });
+}
+
+export async function subscribeCoachCheckins(userId, onNext, onError) {
+  await firestoreReady;
+  return onSnapshot(collection(db, "users", userId, "coachCheckins"), (snapshot) => {
+    const rows = snapshot.docs.map((snap) => ({
+      id: snap.id,
+      ...snap.data()
+    })).sort((a, b) => String(a.date || a.id).localeCompare(String(b.date || b.id)));
+    onNext(rows);
+  }, onError);
+}
+
+export async function saveCoachCheckin(userId, dateStr, checkin) {
+  await firestoreReady;
+  return setDoc(doc(db, "users", userId, "coachCheckins", dateStr), {
+    date: dateStr,
+    lowBack: Number(checkin.lowBack ?? 0),
+    rightHip: Number(checkin.rightHip ?? 0),
+    heelNerve: Number(checkin.heelNerve ?? 0),
+    rightShoulder: Number(checkin.rightShoulder ?? 0),
+    note: String(checkin.note || "").trim(),
+    updatedAt: new Date().toISOString()
+  }, { merge: true });
 }
 
 function dailyStepsFromDocument(documentSnapshot) {
