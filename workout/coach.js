@@ -11,22 +11,28 @@ import {
   subscribeCoachPlan,
   subscribeWorkouts,
   watchAuth
-} from "./firebase.js?v=20261206-1";
+} from "./firebase.js?v=20261206-2";
 import {
+  addDaysToKey,
   computeNextSetPrefill,
   getActiveExercisesForMode,
+  getDaySchedule,
   getPlannedSetCount,
+  getWeekSchedule,
   getWorkoutCategoryCompletion,
   isDurationCardioExercise,
   isTimedExercise,
   isWeightedExercise,
   localDateKey,
-  recommendNextWorkout,
-  snapWeight
-} from "./coach-logic.js?v=20261206-1";
-import { getExerciseVisual } from "./coach-visuals.js?v=20261206-1";
+  parseLocalDateKey,
+  shiftDayWorkoutsToNextDay,
+  snapWeight,
+  startOfWeekKey
+} from "./coach-logic.js?v=20261206-2";
+import { getExerciseVisual } from "./coach-visuals.js?v=20261206-2";
 
 const READY_SECONDS = 5;
+const DOW_SHORT = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
 const state = {
   user: null,
@@ -35,7 +41,10 @@ const state = {
   messages: [],
   checkins: [],
   unsubs: [],
+  viewMode: "day", // "day" | "week"
+  selectedDate: localDateKey(),
   activeWorkout: null,
+  activeWorkoutMode: "normal",
   activeExerciseIndex: 0,
   entryEdited: false,
   prefillKey: null,
@@ -65,10 +74,12 @@ function cacheEls() {
   const ids = [
     "coachStatus", "signInButton", "emptySignInButton", "chatToggleButton",
     "signedOutState", "noPlanState", "dashboardView", "playerView",
-    "modeBanner", "modeBadge", "scheduleNotes", "toggleTravelButton",
+    "tabDayButton", "tabWeekButton", "prevPeriodButton", "jumpTodayButton", "nextPeriodButton",
     "pillStrength", "pillCardio", "pillPrimer", "pillFoot",
-    "upNextDuration", "upNextTitle", "upNextReason", "upNextPreview", "startUpNextButton",
-    "workoutList",
+    "dayViewPanel", "weekViewPanel", "weekMiniStrip",
+    "dayTitleDate", "dayModeChip", "dayPlanLabel", "dayPlanNote", "dayTotalDuration",
+    "dayChecklist", "shiftDayButton", "askAdjustDayButton", "toggleTravelButton", "workoutList",
+    "weekRangeHeading", "weekBoardNotes", "weekBoardList",
     "painBack", "painBackVal", "painHip", "painHipVal", "painHeel", "painHeelVal",
     "painShoulder", "painShoulderVal", "painNote", "savePainButton", "painSavedBadge",
     "exitPlayerButton", "playerWorkoutTitle", "playerProgressLabel", "exerciseStepper",
@@ -88,16 +99,32 @@ function cacheEls() {
 function bindEvents() {
   els.signInButton.addEventListener("click", handleSignIn);
   els.emptySignInButton.addEventListener("click", handleSignIn);
-  els.chatToggleButton.addEventListener("click", () => {
-    els.chatDialog.showModal();
-    scrollChatBottom();
-  });
+  els.chatToggleButton.addEventListener("click", () => openChatWithPrompt(""));
   els.closeChatButton.addEventListener("click", () => els.chatDialog.close());
-  els.toggleTravelButton.addEventListener("click", handleToggleTravelMode);
-  els.startUpNextButton.addEventListener("click", () => {
-    const rec = recommendNextWorkout(state.workouts, state.plan);
-    if (rec?.workout) startWorkout(rec.workout);
+
+  // View & date navigation
+  els.tabDayButton.addEventListener("click", () => setViewMode("day"));
+  els.tabWeekButton.addEventListener("click", () => setViewMode("week"));
+  els.prevPeriodButton.addEventListener("click", () => {
+    const step = state.viewMode === "week" ? -7 : -1;
+    state.selectedDate = addDaysToKey(state.selectedDate, step);
+    renderDashboard();
   });
+  els.nextPeriodButton.addEventListener("click", () => {
+    const step = state.viewMode === "week" ? 7 : 1;
+    state.selectedDate = addDaysToKey(state.selectedDate, step);
+    renderDashboard();
+  });
+  els.jumpTodayButton.addEventListener("click", () => {
+    state.selectedDate = localDateKey();
+    renderDashboard();
+  });
+
+  els.shiftDayButton.addEventListener("click", handleShiftDayToTomorrow);
+  els.askAdjustDayButton.addEventListener("click", () => {
+    openChatWithPrompt(`Can you adjust my workouts for ${formatLongDate(state.selectedDate)} (${state.selectedDate})? `);
+  });
+  els.toggleTravelButton.addEventListener("click", handleToggleTravelMode);
 
   // Pain sliders
   [
@@ -160,6 +187,26 @@ function bindEvents() {
       els.chatInput.focus();
     });
   });
+}
+
+function setViewMode(mode) {
+  state.viewMode = mode;
+  els.tabDayButton.classList.toggle("is-active", mode === "day");
+  els.tabDayButton.setAttribute("aria-selected", String(mode === "day"));
+  els.tabWeekButton.classList.toggle("is-active", mode === "week");
+  els.tabWeekButton.setAttribute("aria-selected", String(mode === "week"));
+  els.dayViewPanel.hidden = mode !== "day";
+  els.weekViewPanel.hidden = mode !== "week";
+  renderDashboard();
+}
+
+function openChatWithPrompt(prefill) {
+  els.chatDialog.showModal();
+  if (prefill) {
+    els.chatInput.value = prefill;
+    els.chatInput.focus();
+  }
+  scrollChatBottom();
 }
 
 async function handleAuth(user) {
@@ -254,43 +301,146 @@ function renderAll() {
 }
 
 function renderDashboard() {
+  if (!state.plan) return;
   const plan = state.plan;
-  const modeStr = String(plan.mode || "phase-1");
-  const isTravel = modeStr.toLowerCase().includes("travel");
+  const todayKey = localDateKey();
+  const selDate = parseLocalDateKey(state.selectedDate);
+  const weekStart = startOfWeekKey(selDate);
+  const weekDays = getWeekSchedule(plan, state.workouts, weekStart);
 
-  els.modeBanner.hidden = false;
-  els.modeBadge.textContent = isTravel ? "Travel Mode" : (plan.activePhase?.name || modeStr);
-  els.modeBadge.classList.toggle("is-travel", isTravel);
-  els.scheduleNotes.textContent = plan.scheduleNotes || "";
-  els.toggleTravelButton.textContent = isTravel ? "Exit Travel Mode" : "Travel Mode";
-
-  const prog = getWorkoutCategoryCompletion(state.workouts, plan);
+  // Weekly progress strip (for the selected week)
+  const prog = getWorkoutCategoryCompletion(state.workouts, plan, selDate);
   updateWeekPill(els.pillStrength, prog.counts.strength, prog.targets.strength || 3);
   updateWeekPill(els.pillCardio, prog.counts.cardio, prog.targets.cardio || 3);
   updateWeekPill(els.pillPrimer, prog.counts.primer, prog.targets.primer || 6);
   updateWeekPill(els.pillFoot, prog.counts.footArmor, prog.targets.footArmor || 3);
 
-  const rec = recommendNextWorkout(state.workouts, plan);
-  if (rec?.workout) {
-    const exercises = getActiveExercisesForMode(rec.workout, plan.mode);
-    els.upNextTitle.textContent = rec.workout.name;
-    els.upNextReason.textContent = rec.reason;
-    els.upNextDuration.textContent = `~${rec.workout.estimatedMinutes || 20} min`;
-    els.upNextPreview.replaceChildren(...exercises.map((ex) => {
-      const chip = document.createElement("span");
-      chip.className = "preview-chip";
-      chip.textContent = ex.name;
-      return chip;
-    }));
+  const planTravel = String(plan.mode || "").toLowerCase().includes("travel");
+  els.toggleTravelButton.textContent = planTravel ? "Exit Travel Mode" : "Travel Mode";
+
+  if (state.viewMode === "day") {
+    renderDayPanel(weekDays, todayKey);
+  } else {
+    renderWeekBoard(weekDays, todayKey);
+  }
+}
+
+function renderDayPanel(weekDays, todayKey) {
+  const plan = state.plan;
+  const selectedDay = weekDays.find((d) => d.date === state.selectedDate) || {
+    ...getDaySchedule(plan, state.selectedDate),
+    items: [],
+    completedCount: 0,
+    allDone: false
+  };
+
+  // Interactive 7-day mini strip
+  els.weekMiniStrip.replaceChildren();
+  for (const d of weekDays) {
+    const dt = parseLocalDateKey(d.date);
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = `day-strip-btn${d.date === state.selectedDate ? " is-selected" : ""}${d.date === todayKey ? " is-today" : ""}`;
+    btn.addEventListener("click", () => {
+      state.selectedDate = d.date;
+      renderDashboard();
+    });
+
+    const dow = document.createElement("span");
+    dow.className = "day-strip-dow";
+    dow.textContent = DOW_SHORT[dt.getDay()];
+
+    const num = document.createElement("span");
+    num.className = "day-strip-num";
+    num.textContent = String(dt.getDate());
+
+    const dot = document.createElement("span");
+    dot.className = `day-strip-dot${d.allDone ? " is-done" : ""}${d.isTravel && !d.allDone ? " is-travel" : ""}`;
+    if (d.allDone) {
+      dot.textContent = "✓";
+    } else if (d.isRest) {
+      dot.textContent = "Rest";
+    } else if (d.isTravel) {
+      dot.textContent = "✈";
+    } else {
+      dot.textContent = `${d.completedCount}/${d.items.length}`;
+    }
+
+    btn.append(dow, num, dot);
+    els.weekMiniStrip.append(btn);
   }
 
+  // Selected Day Plan Card
+  const isToday = selectedDay.date === todayKey;
+  els.dayTitleDate.textContent = `${formatLongDate(selectedDay.date)}${isToday ? " · TODAY" : ""}`;
+  els.dayPlanLabel.textContent = selectedDay.label;
+  els.dayPlanNote.textContent = selectedDay.note || plan.scheduleNotes || "";
+  els.dayTotalDuration.textContent = selectedDay.totalMinutes > 0 ? `~${selectedDay.totalMinutes} min` : "Rest";
+
+  if (selectedDay.isTravel) {
+    els.dayModeChip.textContent = "Travel Mode";
+    els.dayModeChip.className = "mode-badge is-travel";
+    els.dayModeChip.hidden = false;
+  } else if (selectedDay.allDone) {
+    els.dayModeChip.textContent = "All Done ✓";
+    els.dayModeChip.className = "mode-badge";
+    els.dayModeChip.hidden = false;
+  } else {
+    els.dayModeChip.hidden = true;
+  }
+
+  // Day's ordered workout checklist
+  els.dayChecklist.replaceChildren();
+  if (!selectedDay.items.length) {
+    const rest = document.createElement("p");
+    rest.className = "muted";
+    rest.textContent = "Rest & recovery day — no structured sessions scheduled. Enjoy a comfortable walk or open any workout below.";
+    els.dayChecklist.append(rest);
+  } else {
+    selectedDay.items.forEach(({ workout, completed }, idx) => {
+      const activeEx = getActiveExercisesForMode(workout, selectedDay.mode);
+      const row = document.createElement("div");
+      row.className = `checklist-item${completed ? " is-done" : ""}`;
+
+      const left = document.createElement("div");
+      left.className = "checklist-item-left";
+
+      const badge = document.createElement("span");
+      badge.className = "checklist-badge";
+      badge.textContent = completed ? "✓" : String(idx + 1);
+
+      const info = document.createElement("div");
+      const title = document.createElement("div");
+      title.className = "checklist-title";
+      title.textContent = `${workout.name} (${workout.estimatedMinutes || 15}m)`;
+      const meta = document.createElement("div");
+      meta.className = "checklist-meta";
+      meta.textContent = activeEx.map((e) => e.name).join(" · ");
+      info.append(title, meta);
+
+      left.append(badge, info);
+
+      const startBtn = document.createElement("button");
+      startBtn.type = "button";
+      startBtn.className = `${completed ? "secondary-cta" : "primary-cta"} checklist-start-btn`;
+      startBtn.textContent = completed ? "Open" : "Start";
+      startBtn.addEventListener("click", () => startWorkout(workout, selectedDay.mode));
+
+      row.append(left, startBtn);
+      els.dayChecklist.append(row);
+    });
+  }
+
+  els.shiftDayButton.hidden = selectedDay.items.length === 0;
+
+  // Extra / swap workouts drawer
   els.workoutList.replaceChildren();
   for (const w of plan.workouts) {
-    const activeEx = getActiveExercisesForMode(w, plan.mode);
+    const activeEx = getActiveExercisesForMode(w, selectedDay.mode);
     const tile = document.createElement("button");
     tile.type = "button";
     tile.className = "workout-tile";
-    tile.addEventListener("click", () => startWorkout(w));
+    tile.addEventListener("click", () => startWorkout(w, selectedDay.mode));
 
     const top = document.createElement("div");
     top.className = "workout-tile-top";
@@ -311,9 +461,99 @@ function renderDashboard() {
   }
 }
 
+function renderWeekBoard(weekDays, todayKey) {
+  const first = weekDays[0]?.date;
+  const last = weekDays[weekDays.length - 1]?.date;
+  els.weekRangeHeading.textContent = first && last
+    ? `${formatShortMonthDay(first)} – ${formatShortMonthDay(last)}`
+    : "Week Schedule";
+  els.weekBoardNotes.textContent = state.plan?.scheduleNotes || "Tap any workout to start, or tap a day header to inspect.";
+
+  els.weekBoardList.replaceChildren();
+  for (const d of weekDays) {
+    const card = document.createElement("div");
+    card.className = `week-day-card${d.date === todayKey ? " is-today" : ""}${d.allDone ? " is-all-done" : ""}`;
+
+    const top = document.createElement("div");
+    top.className = "week-day-top";
+    top.addEventListener("click", () => {
+      state.selectedDate = d.date;
+      setViewMode("day");
+    });
+
+    const heading = document.createElement("div");
+    heading.className = "week-day-heading";
+
+    const name = document.createElement("span");
+    name.className = "week-day-name";
+    name.textContent = formatLongDate(d.date);
+    heading.append(name);
+
+    if (d.date === todayKey) {
+      const tag = document.createElement("span");
+      tag.className = "mode-badge";
+      tag.textContent = "Today";
+      heading.append(tag);
+    }
+    if (d.isTravel) {
+      const tag = document.createElement("span");
+      tag.className = "mode-badge is-travel";
+      tag.textContent = "Travel";
+      heading.append(tag);
+    }
+
+    const dur = document.createElement("span");
+    dur.className = "duration-chip";
+    dur.textContent = d.totalMinutes > 0 ? `${d.totalMinutes}m` : "Rest";
+
+    top.append(heading, dur);
+    card.append(top);
+
+    const subtitle = document.createElement("div");
+    subtitle.className = "week-day-label";
+    subtitle.textContent = d.note ? `${d.label} — ${d.note}` : d.label;
+    card.append(subtitle);
+
+    const chips = document.createElement("div");
+    chips.className = "week-day-chips";
+    if (!d.items.length) {
+      const restChip = document.createElement("span");
+      restChip.className = "muted small";
+      restChip.textContent = "Rest / recovery";
+      chips.append(restChip);
+    } else {
+      for (const { workout, completed } of d.items) {
+        const chip = document.createElement("button");
+        chip.type = "button";
+        chip.className = `week-workout-chip${completed ? " is-done" : ""}`;
+        chip.textContent = `${completed ? "✓ " : ""}${workout.name} · ${workout.estimatedMinutes || 15}m`;
+        chip.addEventListener("click", () => {
+          state.selectedDate = d.date;
+          startWorkout(workout, d.mode);
+        });
+        chips.append(chip);
+      }
+    }
+    card.append(chips);
+    els.weekBoardList.append(card);
+  }
+}
+
 function updateWeekPill(el, count, target) {
   el.querySelector(".week-pill-val").textContent = `${count}/${target}`;
   el.classList.toggle("is-hit", count >= target);
+}
+
+async function handleShiftDayToTomorrow() {
+  if (!state.user || !state.plan) return;
+  const nextPlan = shiftDayWorkoutsToNextDay(state.plan, state.selectedDate);
+  try {
+    setStatus("Rescheduling", "");
+    await saveCoachPlan(state.user.uid, nextPlan, "web");
+    setStatus(getReadyStatus(), "ok");
+  } catch (err) {
+    setStatus(err.message || "Could not shift day", "error");
+  }
 }
 
 async function handleToggleTravelMode() {
@@ -368,8 +608,9 @@ async function handleSavePain() {
 
 /* ==================== GUIDED PLAYER ==================== */
 
-function startWorkout(workout) {
+function startWorkout(workout, modeOverride) {
   state.activeWorkout = workout;
+  state.activeWorkoutMode = modeOverride || state.plan?.mode || "normal";
   state.activeExerciseIndex = 0;
   state.entryEdited = false;
   state.prefillKey = null;
@@ -388,7 +629,7 @@ function exitPlayer() {
 }
 
 function getPlayerExercises() {
-  return getActiveExercisesForMode(state.activeWorkout, state.plan?.mode || "");
+  return getActiveExercisesForMode(state.activeWorkout, state.activeWorkoutMode || state.plan?.mode || "");
 }
 
 function selectExercise(index) {
@@ -430,7 +671,6 @@ function renderPlayer() {
   els.playerWorkoutTitle.textContent = state.activeWorkout.name;
   els.playerProgressLabel.textContent = `Exercise ${state.activeExerciseIndex + 1} of ${exercises.length}`;
 
-  // Stepper pills
   els.exerciseStepper.replaceChildren();
   exercises.forEach((item, idx) => {
     const p = computeNextSetPrefill(state.workouts, item, todayKey);
@@ -459,7 +699,6 @@ function renderPlayer() {
   els.exerciseVisual.innerHTML = visual.svg;
   els.exerciseCue.textContent = ex.cue || visual.caption;
 
-  // Previous session strip
   if (prefill.previousSession.sets.length) {
     const summary = prefill.previousSession.sets.map((s) => formatSetBrief(s, ex)).join(" · ");
     els.historyStrip.textContent = `Last (${prefill.previousSession.date}): ${summary}`;
@@ -468,7 +707,6 @@ function renderPlayer() {
     els.historyStrip.hidden = true;
   }
 
-  // Toggle timer vs reps/weight
   const timed = isTimedExercise(ex);
   els.timerPanel.hidden = !timed;
   els.repsWeightPanel.hidden = timed;
@@ -486,7 +724,6 @@ function renderPlayer() {
     configureRepWeightInputs(ex, prefill, todayKey);
   }
 
-  // Today's logged sets chips
   els.todaySetsList.replaceChildren();
   if (prefill.todaySets.length) {
     els.todaySetsList.hidden = false;
@@ -521,7 +758,7 @@ function configureRepWeightInputs(ex, prefill, todayKey) {
   els.coachRepsLabel.textContent = isCardio ? "Minutes" : "Reps";
   els.coachRepsDown.textContent = isCardio ? `-${step}` : "-1";
   els.coachRepsUp.textContent = isCardio ? `+${step}` : "+1";
-  els.coachRepsSlider.min = String(isCardio ? 1 : 1);
+  els.coachRepsSlider.min = "1";
   els.coachRepsSlider.max = String(isCardio ? 120 : 30);
   els.coachRepsSlider.step = String(step);
   els.coachWeightControl.hidden = !weighted;
@@ -538,11 +775,7 @@ function configureRepWeightInputs(ex, prefill, todayKey) {
     }
   }
 
-  els.logSetLabel.textContent = isCardio
-    ? `Log ${els.coachRepsSlider.value} min`
-    : weighted
-      ? `Log Set ${prefill.setIndex + 1} (${els.coachRepsSlider.value} × ${els.coachWeightSlider.value} lb)`
-      : `Done — Log Set ${prefill.setIndex + 1} (${els.coachRepsSlider.value} reps)`;
+  refreshLogButtonLabel();
 }
 
 function setRepsDisplay(val, isCardioOverride) {
@@ -582,7 +815,6 @@ function refreshLogButtonLabel() {
 async function handleLogCurrentSet() {
   const ex = getPlayerExercises()[state.activeExerciseIndex];
   if (!state.user || !ex) return;
-  const isCardio = isDurationCardioExercise(ex);
   const weighted = isWeightedExercise(ex);
   const reps = Number(els.coachRepsSlider.value) || 1;
   const weight = weighted ? snapWeight(els.coachWeightSlider.value) : 0;
@@ -665,7 +897,6 @@ function handleTimerStartPause() {
     return;
   }
 
-  // Pause
   window.clearInterval(state.timerHandle);
   state.timerHandle = null;
   state.timerPausedFrom = state.timerState;
@@ -687,7 +918,6 @@ function startTicking(ex) {
       return;
     }
 
-    // Phase transitions
     const perSide = ex.type === "timer_per_side";
     if (state.timerState === "ready") {
       playChime(880, 0.22);
@@ -705,7 +935,6 @@ function startTicking(ex) {
       state.timerRemaining = Number(ex.durationSeconds) || 25;
       renderTimerUi(ex);
     } else {
-      // Completed!
       playChime(988, 0.16);
       window.setTimeout(() => playChime(1318, 0.28), 180);
       stopExerciseTimer();
@@ -811,7 +1040,7 @@ function renderChat() {
   if (!state.messages.length) {
     const empty = document.createElement("p");
     empty.className = "muted small";
-    empty.textContent = "Ask your coach to adjust today's plan, switch to Travel Mode, or review your recent workouts & Foodpix nutrition.";
+    empty.textContent = "Ask your coach to adjust a specific day's workouts, shift missed days, or review your recent workouts & nutrition.";
     els.chatMessages.append(empty);
     return;
   }
@@ -824,7 +1053,7 @@ function renderChat() {
       els.chatMessages.append(buildBubble("coach", m.reply || m.text, m.createdAt, m.source, m.planUpdated, m.planChangeSummary));
     } else if (m.role === "user") {
       if (m.status === "pending" || m.status === "processing") {
-        const thinking = m.status === "processing" ? "Coach is checking your logs & updating your plan..." : "Waiting for Coach worker...";
+        const thinking = m.status === "processing" ? "Coach is checking your logs & updating your schedule..." : "Waiting for Coach worker...";
         els.chatMessages.append(buildBubble("coach", thinking, m.updatedAt, "live"));
       } else if (m.status === "error") {
         els.chatMessages.append(buildBubble("coach", `Error: ${m.error || "Could not process message."}`, m.updatedAt, "error"));
@@ -888,6 +1117,16 @@ function formatSetBrief(set, exercise) {
   if (isTimedExercise(exercise) || set.coach?.unit === "seconds") return `${set.reps}s`;
   if (Number(set.weight) > 0) return `${set.reps}@${set.weight}lb`;
   return `${set.reps} reps`;
+}
+
+function formatLongDate(key) {
+  const d = parseLocalDateKey(key);
+  return new Intl.DateTimeFormat(undefined, { weekday: "short", month: "short", day: "numeric" }).format(d);
+}
+
+function formatShortMonthDay(key) {
+  const d = parseLocalDateKey(key);
+  return new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric" }).format(d);
 }
 
 function formatShortTime(iso) {

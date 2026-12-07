@@ -312,3 +312,151 @@ export function getActiveExercisesForMode(workout, mode = "") {
   const isTravel = String(mode).toLowerCase().includes("travel");
   return (workout?.exercises || []).filter((ex) => !(isTravel && ex.travelSkip));
 }
+
+export function parseLocalDateKey(key) {
+  const [y, m, d] = String(key).split("-").map(Number);
+  return new Date(y, (m || 1) - 1, d || 1);
+}
+
+export function addDaysToKey(key, deltaDays) {
+  const dt = parseLocalDateKey(key);
+  dt.setDate(dt.getDate() + deltaDays);
+  return localDateKey(dt);
+}
+
+const WEEKDAY_KEYS = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"];
+
+/**
+ * Resolve what is scheduled for any specific YYYY-MM-DD date.
+ * Checks explicit `plan.schedule[dateKey]` first, then falls back to `plan.weeklyTemplate[mon..sun]`.
+ */
+export function getDaySchedule(plan, dateKey) {
+  const workoutMap = new Map((plan?.workouts || []).map((w) => [w.id, w]));
+  const explicit = plan?.schedule?.[dateKey];
+  const dt = parseLocalDateKey(dateKey);
+  const weekdayKey = WEEKDAY_KEYS[dt.getDay()];
+  const template = plan?.weeklyTemplate?.[weekdayKey];
+  const source = explicit || template || null;
+
+  const planIsTravel = String(plan?.mode || "").toLowerCase().includes("travel");
+  const dayMode = source?.mode || (planIsTravel ? "travel" : "normal");
+  const isTravel = String(dayMode).toLowerCase().includes("travel");
+
+  let workoutIds = Array.isArray(source?.workouts) ? [...source.workouts] : [];
+  if (isTravel && !explicit) {
+    // If plan-wide Travel Mode was toggled on without an explicit date entry, filter to travel-friendly workouts
+    workoutIds = workoutIds.filter((id) => workoutMap.get(id)?.travelFriendly);
+    if (!workoutIds.length && workoutMap.has("daily-primer")) {
+      workoutIds = ["daily-primer"];
+    }
+  }
+
+  const workouts = workoutIds.map((id) => workoutMap.get(id)).filter(Boolean);
+  const totalMinutes = workouts.reduce((sum, w) => sum + (Number(w.estimatedMinutes) || 0), 0);
+
+  return {
+    date: dateKey,
+    weekdayKey,
+    label: source?.label || (workouts.length ? workouts.map((w) => w.name).join(" + ") : "Rest Day"),
+    note: source?.note || "",
+    mode: dayMode,
+    isTravel,
+    isRest: workouts.length === 0,
+    isExplicit: Boolean(explicit),
+    workoutIds,
+    workouts,
+    totalMinutes
+  };
+}
+
+/**
+ * Check whether a specific planned workout has been logged on a specific date.
+ */
+export function isWorkoutCompletedOnDay(workoutsLog, workout, dateKey, mode = "") {
+  if (!workout) return false;
+  const dayEntries = workoutsLog.filter((w) => workoutDateKey(w) === dateKey);
+  if (!dayEntries.length) return false;
+
+  // Direct coach workoutId match
+  if (dayEntries.some((entry) => entry.coach?.workoutId === workout.id)) {
+    return true;
+  }
+
+  // Fallback for workouts logged via index.html (without coach metadata)
+  const exercises = getActiveExercisesForMode(workout, mode);
+  if (workout.category === "cardio") {
+    return exercises.some((ex) => dayEntries.some((entry) => matchesExerciseRecord(entry, ex)));
+  }
+  if (workout.category === "strength") {
+    const trackerNames = new Set(exercises.map((ex) => String(ex.trackerExerciseName || "").toLowerCase()));
+    const primaryNames = ["benchpress", "deadlift", "squats", "rows"];
+    return dayEntries.some((entry) => {
+      const n = String(entry.exerciseName || "").toLowerCase();
+      return primaryNames.includes(n) && trackerNames.has(n);
+    });
+  }
+  return false;
+}
+
+/**
+ * Build a 7-day Monday..Sunday schedule array starting at `weekStartKey`.
+ */
+export function getWeekSchedule(plan, workoutsLog, weekStartKey) {
+  const days = [];
+  for (let i = 0; i < 7; i += 1) {
+    const dk = addDaysToKey(weekStartKey, i);
+    const sched = getDaySchedule(plan, dk);
+    const items = sched.workouts.map((w) => ({
+      workout: w,
+      completed: isWorkoutCompletedOnDay(workoutsLog, w, dk, sched.mode)
+    }));
+    const completedCount = items.filter((it) => it.completed).length;
+    days.push({
+      ...sched,
+      items,
+      completedCount,
+      allDone: items.length > 0 && completedCount === items.length
+    });
+  }
+  return days;
+}
+
+/**
+ * Return a new plan with `dateKey`'s non-primer workouts (or all workouts if only primer)
+ * shifted to the next day, leaving a recovery/rest note on `dateKey`.
+ */
+export function shiftDayWorkoutsToNextDay(plan, fromDateKey) {
+  const toDateKey = addDaysToKey(fromDateKey, 1);
+  const fromDay = getDaySchedule(plan, fromDateKey);
+  const toDay = getDaySchedule(plan, toDateKey);
+
+  const movable = fromDay.workoutIds.filter((id) => id !== "daily-primer");
+  const idsToMove = movable.length ? movable : fromDay.workoutIds;
+  const remainingFrom = fromDay.workoutIds.filter((id) => !idsToMove.includes(id));
+
+  // Merge moved workouts into tomorrow without duplicating IDs
+  const mergedTo = [...toDay.workoutIds];
+  for (const id of idsToMove) {
+    if (!mergedTo.includes(id)) mergedTo.push(id);
+  }
+
+  const nextSchedule = { ...(plan.schedule || {}) };
+  nextSchedule[fromDateKey] = {
+    label: remainingFrom.length ? "Light Day (Shifted)" : "Rest Day (Shifted)",
+    note: `Moved workouts to ${toDateKey}.`,
+    mode: fromDay.mode,
+    workouts: remainingFrom
+  };
+  nextSchedule[toDateKey] = {
+    label: toDay.label.includes("Shifted") ? toDay.label : `${toDay.label} (+ Shifted)`,
+    note: toDay.note ? `${toDay.note} (Includes shifted session from ${fromDateKey})` : `Includes shifted session from ${fromDateKey}.`,
+    mode: toDay.mode,
+    workouts: mergedTo
+  };
+
+  return {
+    ...plan,
+    version: (Number(plan.version) || 1) + 1,
+    schedule: nextSchedule
+  };
+}

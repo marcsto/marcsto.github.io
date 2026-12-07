@@ -3,9 +3,12 @@ import assert from "node:assert/strict";
 import {
   computeNextSetPrefill,
   getActiveExercisesForMode,
+  getDaySchedule,
   getPlannedSetCount,
+  getWeekSchedule,
   getWorkoutCategoryCompletion,
-  recommendNextWorkout
+  recommendNextWorkout,
+  shiftDayWorkoutsToNextDay
 } from "../coach-logic.js";
 
 const benchExercise = {
@@ -149,4 +152,48 @@ test("flexible Up Next recommender enforces recovery spacing, alternates Strengt
   );
   assert.equal(prog.counts.strength, 1);
   assert.equal(prog.counts.cardio, 1);
+});
+
+test("daily and weekly schedule resolves explicit dates, falls back to weeklyTemplate, tracks completion, and shifts days", () => {
+  const scheduledPlan = {
+    ...samplePlan,
+    weeklyTemplate: {
+      mon: { label: "Strength A", mode: "normal", workouts: ["daily-primer", "strength-a"] },
+      tue: { label: "Bike", mode: "normal", workouts: ["daily-primer", "bike-zone2"] },
+      wed: { label: "Strength B", mode: "normal", workouts: ["daily-primer", "strength-b"] },
+      thu: { label: "Rest", mode: "normal", workouts: [] },
+      fri: { label: "Strength A", mode: "normal", workouts: ["daily-primer", "strength-a"] },
+      sat: { label: "Bike", mode: "normal", workouts: ["daily-primer", "bike-zone2"] },
+      sun: { label: "Recovery", mode: "normal", workouts: ["daily-primer"] }
+    },
+    schedule: {
+      "2026-12-07": { label: "Custom Monday", note: "Easy ride", mode: "normal", workouts: ["daily-primer", "bike-zone2"] },
+      "2026-12-10": { label: "Travel Day", mode: "travel", workouts: ["daily-primer"] }
+    }
+  };
+
+  const mon = getDaySchedule(scheduledPlan, "2026-12-07");
+  assert.equal(mon.label, "Custom Monday");
+  assert.deepEqual(mon.workoutIds, ["daily-primer", "bike-zone2"]);
+  assert.equal(mon.isExplicit, true);
+
+  const wed = getDaySchedule(scheduledPlan, "2026-12-09");
+  assert.equal(wed.label, "Strength B");
+  assert.equal(wed.isExplicit, false);
+
+  const thu = getDaySchedule(scheduledPlan, "2026-12-10");
+  assert.equal(thu.isTravel, true);
+  assert.deepEqual(getActiveExercisesForMode(thu.workouts[0], thu.mode).map((e) => e.id), ["founder-hold"]);
+
+  const logs = [
+    { exerciseName: "Abs", reps: 25, weight: 0, coach: { workoutId: "daily-primer" }, timestamp: new Date("2026-12-07T08:00:00") }
+  ];
+  const week = getWeekSchedule(scheduledPlan, logs, "2026-12-07");
+  assert.equal(week.length, 7);
+  assert.equal(week[0].completedCount, 1);
+  assert.equal(week[0].allDone, false);
+
+  const shifted = shiftDayWorkoutsToNextDay(scheduledPlan, "2026-12-07");
+  assert.deepEqual(shifted.schedule["2026-12-07"].workouts, ["daily-primer"]);
+  assert.ok(shifted.schedule["2026-12-08"].workouts.includes("bike-zone2"));
 });

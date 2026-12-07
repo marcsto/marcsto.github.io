@@ -62,6 +62,314 @@
   color: var(--green-dark);
 }
 
+.view-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.segmented-tabs {
+  display: inline-flex;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 3px;
+  gap: 3px;
+}
+
+.seg-tab {
+  min-width: 78px;
+  padding: 7px 14px;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--muted);
+  font-weight: 700;
+  font-size: 0.9rem;
+}
+
+.seg-tab.is-active {
+  background: var(--green);
+  color: #052116;
+}
+
+.date-nav-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.week-mini-strip {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.day-strip-btn {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 13px;
+  padding: 8px 4px;
+  color: var(--ink);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  transition: border-color 0.14s ease, background 0.14s ease;
+}
+
+.day-strip-btn:hover {
+  border-color: rgba(49, 196, 141, 0.6);
+}
+
+.day-strip-btn.is-selected {
+  background: var(--surface-raised);
+  border-color: var(--green);
+  box-shadow: 0 0 0 1px var(--green);
+}
+
+.day-strip-btn.is-today .day-strip-dow {
+  color: var(--green-dark);
+}
+
+.day-strip-dow {
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--muted);
+  text-transform: uppercase;
+}
+
+.day-strip-num {
+  font-size: 1.05rem;
+  font-weight: 800;
+}
+
+.day-strip-dot {
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--muted);
+  min-height: 16px;
+}
+
+.day-strip-dot.is-done {
+  color: var(--green-dark);
+}
+
+.day-strip-dot.is-travel {
+  color: #f7c97e;
+}
+
+.day-plan-card {
+  background: linear-gradient(160deg, #13242b 0%, #111922 65%);
+  border-color: rgba(49, 196, 141, 0.35);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.day-plan-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.day-badges-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 3px;
+}
+
+.day-checklist {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.checklist-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  background: rgba(7, 11, 16, 0.65);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 12px 14px;
+}
+
+.checklist-item.is-done {
+  background: rgba(16, 31, 26, 0.75);
+  border-color: rgba(49, 196, 141, 0.45);
+}
+
+.checklist-item-left {
+  display: flex;
+  align-items: flex-start;
+  gap: 11px;
+  min-width: 0;
+}
+
+.checklist-badge {
+  flex: 0 0 auto;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--surface-raised);
+  border: 1px solid var(--line);
+  color: var(--ink);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.85rem;
+  font-weight: 800;
+  margin-top: 2px;
+}
+
+.checklist-item.is-done .checklist-badge {
+  background: var(--green);
+  border-color: var(--green);
+  color: #052116;
+}
+
+.checklist-title {
+  font-weight: 700;
+  font-size: 1rem;
+}
+
+.checklist-meta {
+  font-size: 0.82rem;
+  color: var(--muted);
+  margin-top: 2px;
+}
+
+.checklist-start-btn {
+  flex: 0 0 auto;
+  min-height: 40px;
+  padding: 0 15px;
+  font-size: 0.9rem;
+}
+
+.day-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-top: 4px;
+  border-top: 1px solid var(--line);
+}
+
+.day-card-actions .subtle-pill-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.day-card-actions .material-symbols-rounded {
+  font-size: 1.05rem;
+}
+
+.extra-workouts-details summary {
+  cursor: pointer;
+  font-weight: 700;
+  color: var(--muted);
+  list-style: none;
+}
+
+.extra-workouts-details[open] summary {
+  margin-bottom: 12px;
+  color: var(--ink);
+}
+
+/* WEEK BOARD */
+.week-board-header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.week-board-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.week-day-card {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  padding: 13px 15px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  transition: border-color 0.14s ease;
+}
+
+.week-day-card.is-today {
+  border-color: var(--green);
+  background: linear-gradient(135deg, #13242b 0%, #111922 70%);
+}
+
+.week-day-card.is-all-done {
+  border-color: rgba(49, 196, 141, 0.5);
+}
+
+.week-day-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  cursor: pointer;
+}
+
+.week-day-heading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.week-day-name {
+  font-weight: 800;
+  font-size: 0.98rem;
+}
+
+.week-day-label {
+  color: var(--muted);
+  font-size: 0.86rem;
+}
+
+.week-day-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.week-workout-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: var(--surface-raised);
+  border: 1px solid var(--line);
+  color: var(--ink);
+  border-radius: 10px;
+  padding: 7px 11px;
+  font-size: 0.84rem;
+  font-weight: 600;
+}
+
+.week-workout-chip:hover {
+  border-color: var(--green);
+}
+
+.week-workout-chip.is-done {
+  background: var(--workout-cell);
+  border-color: rgba(49, 196, 141, 0.5);
+  color: var(--green-dark);
+}
+
 .mode-banner {
   display: flex;
   align-items: center;
