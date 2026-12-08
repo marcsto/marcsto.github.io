@@ -982,6 +982,26 @@ input[type="range"]::-moz-range-thumb {
 .bike-calories { grid-column: 1 / -1; color: #f4c56f; font-weight: 700; }
 .bike-line:hover { background: #274c2b; }
 .bike-line:focus-visible { outline: 2px solid #7bdc7b; outline-offset: -2px; }
+.workout-line.routine-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  width: 100%;
+  text-align: left;
+  padding: 4px 5px;
+  font-variant-numeric: tabular-nums;
+}
+.workout-line.routine-line:hover { filter: brightness(1.16); }
+.workout-line.routine-line:focus-visible { outline: 2px solid var(--exercise-color, var(--green)); outline-offset: -2px; }
+.routine-badge { font-weight: 800; color: var(--exercise-color, var(--green)); letter-spacing: 0.02em; }
+.routine-meta { color: var(--ink); font-weight: 600; opacity: 0.92; white-space: nowrap; }
+.routine-detail-dialog { width: min(460px, calc(100% - 24px)); }
+.routine-detail-dialog h2 { font-size: 1.15rem; color: #5cd6c8; }
+.routine-detail-list { display: grid; gap: 8px; margin: 12px 0 18px; }
+.routine-detail-list > div { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 10px 12px; background: var(--surface-raised); border-radius: 8px; }
+.routine-detail-list dt { color: var(--ink); font-size: 0.88rem; font-weight: 600; }
+.routine-detail-list dd { margin: 0; color: var(--green-dark); font-size: 0.92rem; font-weight: 800; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .calendar-panel { overflow-y: auto; }
 .workout-calendar { grid-template-rows: repeat(4, minmax(150px, 1fr)); }
 .workout-lines { overflow-y: auto; }

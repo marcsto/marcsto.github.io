@@ -10,7 +10,7 @@ import {
   subscribeDailySteps,
   subscribeWorkouts,
   watchAuth
-} from "./firebase.js?v=20261114-1";
+} from "./firebase.js?v=20261207-1";
 import { getStepDayFreshness } from "./step-freshness.js?v=20261114-1";
 import { isBiking, bikeNumber, bikeSummaryLines, bikeDetailMetrics, workoutDateKey } from "./biking.js";
 
@@ -18,6 +18,11 @@ const CALENDAR_DAYS = 28;
 const DAYS_PER_WEEK = 7;
 const VISIBLE_WORKOUT_LINES = 4;
 const WEEKDAY_LABELS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+const COACH_ROUTINES = {
+  "daily-primer": { badge: "PRIMER", title: "Morning Primer", color: "#5cd6c8", tint: "#123133" },
+  "spine-hang": { badge: "HANG", title: "Decompression Hang", color: "#78bdf4", tint: "#142b43" },
+  "foot-armor": { badge: "FOOT", title: "Foot & Calf Armor", color: "#f4c56f", tint: "#3a2b13" }
+};
 
 const calendarState = {
   user: null,
@@ -53,6 +58,7 @@ function cacheCalendarElements() {
   // Step details must not prevent the calendar from starting with older markup.
   ensureStepsDialog();
   ensureBikeDialog();
+  ensureRoutineDialog();
   document.getElementById("stepsSync")?.remove();
   calendarEls.status = document.getElementById("calendarStatus");
   calendarEls.signInButton = document.getElementById("signInButton");
@@ -64,6 +70,62 @@ function cacheCalendarElements() {
   calendarEls.stepsStatus = document.getElementById("stepsDetailStatus");
   calendarEls.stepsDetail = document.getElementById("stepsDetailText");
   calendarEls.bikeDialog = document.getElementById("bikeDetailDialog");
+  calendarEls.routineDialog = document.getElementById("routineDetailDialog");
+}
+
+function ensureRoutineDialog() {
+  if (document.getElementById("routineDetailDialog")) return;
+  const dialog = document.createElement("dialog");
+  dialog.id = "routineDetailDialog";
+  dialog.className = "steps-detail-dialog routine-detail-dialog";
+  dialog.setAttribute("aria-labelledby", "routineDetailHeading");
+  const heading = document.createElement("h2");
+  heading.id = "routineDetailHeading";
+  const details = document.createElement("div");
+  details.id = "routineDetailContent";
+  const form = document.createElement("form");
+  form.method = "dialog";
+  const close = document.createElement("button");
+  close.className = "icon-text-button";
+  close.textContent = "Close";
+  close.autofocus = true;
+  form.append(close);
+  dialog.append(heading, details, form);
+  document.body.append(dialog);
+}
+
+function showRoutineDetails(date, workoutId) {
+  const meta = COACH_ROUTINES[workoutId] || { title: workoutId, color: "#5cd6c8" };
+  document.getElementById("routineDetailHeading").textContent = `${meta.title} · ${date}`;
+  const content = document.getElementById("routineDetailContent");
+  content.replaceChildren();
+
+  const rows = calendarState.workouts
+    .filter((row) => workoutDateKey(row) === date && row.coach?.workoutId === workoutId)
+    .sort((a, b) => a.timestamp - b.timestamp);
+
+  const byMove = new Map();
+  rows.forEach((row) => {
+    const key = row.coach?.exerciseId || row.coach?.exerciseLabel || row.exerciseName;
+    if (!byMove.has(key)) {
+      byMove.set(key, { label: row.coach?.exerciseLabel || row.exerciseName, sets: [] });
+    }
+    byMove.get(key).sets.push(row);
+  });
+
+  const list = document.createElement("dl");
+  list.className = "routine-detail-list";
+  for (const move of byMove.values()) {
+    const group = document.createElement("div");
+    const dt = document.createElement("dt");
+    dt.textContent = move.label;
+    const dd = document.createElement("dd");
+    dd.textContent = formatCompactRoutineSets(move.sets);
+    group.append(dt, dd);
+    list.append(group);
+  }
+  content.append(list);
+  calendarEls.routineDialog.showModal();
 }
 
 function ensureBikeDialog() {
@@ -159,6 +221,11 @@ function bindCalendarEvents() {
       showBikeDetails(bike.dataset.date);
       return;
     }
+    const routine = event.target.closest("button.routine-line");
+    if (routine) {
+      showRoutineDetails(routine.dataset.date, routine.dataset.workoutId);
+      return;
+    }
     const button = event.target.closest("button.steps-line");
     if (!button) return;
     calendarEls.stepsDialog.dataset.date = button.dataset.date;
@@ -171,6 +238,7 @@ async function handleAuthState(user) {
   const run = ++calendarState.authRun;
   calendarEls.stepsDialog.close();
   calendarEls.bikeDialog.close();
+  calendarEls.routineDialog?.close();
   calendarState.user = user;
   calendarState.workouts = [];
   calendarState.dailySteps = [];
@@ -401,8 +469,13 @@ function renderCalendar(days, workoutsByDate, stepsByDate) {
     lines.className = "workout-lines";
 
     summaries.slice(0, VISIBLE_WORKOUT_LINES).forEach((summary) => {
-      const line = document.createElement(summary.bike ? "button" : "div");
-      line.className = summary.bike ? "workout-line bike-line" : "workout-line";
+      const isButton = Boolean(summary.bike || summary.routine);
+      const line = document.createElement(isButton ? "button" : "div");
+      line.className = summary.bike
+        ? "workout-line bike-line"
+        : summary.routine
+          ? "workout-line routine-line"
+          : "workout-line";
       line.style.setProperty("--exercise-color", summary.color);
       line.style.setProperty("--exercise-bg", summary.tint);
       if (summary.bike) {
@@ -427,6 +500,19 @@ function renderCalendar(days, workoutsByDate, stepsByDate) {
           calories.title = `${bikeNumber(summary.calories)} ${summary.caloriesEstimated ? "estimated " : ""}calories`;
           line.append(calories);
         }
+      } else if (summary.routine) {
+        line.type = "button";
+        line.dataset.date = key;
+        line.dataset.workoutId = summary.workoutId;
+        line.setAttribute("aria-haspopup", "dialog");
+        line.setAttribute("aria-label", `${summary.fullText}. View routine details.`);
+        const badge = document.createElement("span");
+        badge.className = "routine-badge";
+        badge.textContent = summary.badge;
+        const meta = document.createElement("span");
+        meta.className = "routine-meta";
+        meta.textContent = summary.detailText;
+        line.append(badge, meta);
       } else {
         line.textContent = summary.shortText;
       }
@@ -476,10 +562,19 @@ function groupRowsByDate(rows, startDate, endDate) {
 
 function summarizeDay(rows) {
   const byExercise = new Map();
+  const byRoutine = new Map();
   const rides = rows.filter((row) => isBiking(row.exerciseName));
 
   rows.forEach((row) => {
     if (isBiking(row.exerciseName)) return;
+    const routineId = row.coach?.workoutId;
+    if (routineId && COACH_ROUTINES[routineId]) {
+      if (!byRoutine.has(routineId)) {
+        byRoutine.set(routineId, []);
+      }
+      byRoutine.get(routineId).push(row);
+      return;
+    }
     if (!byExercise.has(row.exerciseName)) {
       byExercise.set(row.exerciseName, []);
     }
@@ -496,21 +591,82 @@ function summarizeDay(rows) {
     fullText: `Biking: ${bikeDetailMetrics(ride).filter((m) => m.value !== "Not recorded").map((m) => `${m.label}: ${m.value}`).join(", ")}`,
     ...bikeStyle
   }));
-  return [...bikeSummaries, ...Array.from(byExercise.entries()).map(([exerciseName, sets]) => summarizeExercise(exerciseName, sets))];
+  const exerciseSummaries = Array.from(byExercise.entries()).map(([exerciseName, sets]) => summarizeExercise(exerciseName, sets));
+  const routineSummaries = Array.from(byRoutine.entries()).map(([workoutId, sets]) => summarizeRoutine(workoutId, sets));
+  return [...bikeSummaries, ...exerciseSummaries, ...routineSummaries];
+}
+
+function summarizeRoutine(workoutId, sets) {
+  const meta = COACH_ROUTINES[workoutId];
+  const moves = new Map();
+  sets.forEach((row) => {
+    const key = row.coach?.exerciseId || row.coach?.exerciseLabel || row.exerciseName;
+    if (!moves.has(key)) {
+      moves.set(key, { label: row.coach?.exerciseLabel || row.exerciseName, sets: [] });
+    }
+    moves.get(key).sets.push(row);
+  });
+
+  let detailText;
+  if (moves.size === 1) {
+    const only = Array.from(moves.values())[0];
+    detailText = formatCompactRoutineSets(only.sets);
+  } else {
+    detailText = `${moves.size} moves`;
+  }
+
+  const fullParts = Array.from(moves.values()).map((m) => `${m.label}: ${formatCompactRoutineSets(m.sets)}`);
+  return {
+    routine: true,
+    workoutId,
+    badge: meta.badge,
+    detailText,
+    shortText: `${meta.badge} ${detailText}`,
+    fullText: `${meta.title} (${fullParts.join(", ")})`,
+    color: meta.color,
+    tint: meta.tint
+  };
+}
+
+function formatCompactRoutineSets(sets) {
+  if (!sets.length) return "";
+  const isSec = sets.every((s) => s.coach?.unit === "seconds");
+  const allZeroWeight = sets.every((s) => Number(s.weight) === 0);
+  const allSameReps = sets.every((s) => Number(s.reps) === Number(sets[0].reps));
+  const unit = isSec ? "s" : "";
+
+  if (allZeroWeight && allSameReps && sets.length > 1) {
+    return `${sets.length}×${formatNumber(sets[0].reps)}${unit}`;
+  }
+  if (isSec) {
+    return sets.map((s) => `${formatNumber(s.reps)}s`).join(" ");
+  }
+  if (allZeroWeight) {
+    return sets.map((s) => formatNumber(s.reps)).join(" ");
+  }
+  return formatWeightedSets(sets);
 }
 
 function summarizeExercise(exerciseName, sets) {
   const exerciseStyle = getExerciseStyle(exerciseName);
   const shortName = abbreviateExercise(exerciseName);
   const isDuration = isDurationExerciseName(exerciseName);
-  const detail = isDuration ? formatDurationSets(sets) : formatWeightedSets(sets);
+  const isSec = sets.length > 0 && sets.every((s) => s.coach?.unit === "seconds");
+  const isBodyweightOnly = (exerciseName === "Rehab" || exerciseName === "Abs") && sets.every((s) => Number(s.weight) === 0);
+  const detail = isDuration
+    ? formatDurationSets(sets)
+    : (isSec || isBodyweightOnly)
+      ? formatCompactRoutineSets(sets)
+      : formatWeightedSets(sets);
 
   const shortText = `${shortName}${sets.length} ${detail}`;
   return {
     shortText,
     fullText: isDuration
       ? `${exerciseName}: ${sets.map((set) => `${formatNumber(set.reps)} minutes`).join(", ")}`
-      : `${exerciseName}: ${sets.map((set) => `${formatNumber(set.reps)} reps at ${formatNumber(set.weight)} lb`).join(", ")}`,
+      : isSec
+        ? `${exerciseName}: ${sets.map((set) => `${formatNumber(set.reps)}s`).join(", ")}`
+        : `${exerciseName}: ${sets.map((set) => `${formatNumber(set.reps)} reps at ${formatNumber(set.weight)} lb`).join(", ")}`,
     color: exerciseStyle.color,
     tint: exerciseStyle.tint
   };

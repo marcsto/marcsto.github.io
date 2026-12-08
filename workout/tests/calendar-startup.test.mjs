@@ -64,9 +64,32 @@ function calendar(markup) {
       subscriptions.push("steps"); callback([], { fromCache: false }); return () => {};
     }
   });
-  vm.runInContext(`${source}\nthis.start = initCalendar; this.details = renderStepDetails;`, context);
+  vm.runInContext(`${source}\nthis.start = initCalendar; this.details = renderStepDetails; this.summarizeDay = summarizeDay;`, context);
   return { document, context, subscriptions, authenticate: (user) => authHandler(user) };
 }
+
+test("calendar collapses guided routines into compact pills instead of dumping raw @0 sets", () => {
+  const app = calendar(html);
+  const now = new Date("2026-12-07T17:00:00Z");
+  const rows = [
+    { exerciseName: "Rehab", reps: 15, weight: 0, timestamp: now, coach: { workoutId: "daily-primer", exerciseId: "band-face-pulls", exerciseLabel: "Band Face Pulls" } },
+    { exerciseName: "Rehab", reps: 15, weight: 0, timestamp: now, coach: { workoutId: "daily-primer", exerciseId: "band-face-pulls", exerciseLabel: "Band Face Pulls" } },
+    { exerciseName: "Abs", reps: 25, weight: 0, timestamp: now, coach: { workoutId: "daily-primer", exerciseId: "founder-hold", exerciseLabel: "The Founder", unit: "seconds" } },
+    { exerciseName: "Abs", reps: 25, weight: 0, timestamp: now, coach: { workoutId: "daily-primer", exerciseId: "founder-hold", exerciseLabel: "The Founder", unit: "seconds" } },
+    { exerciseName: "Rehab", reps: 25, weight: 0, timestamp: now, coach: { workoutId: "spine-hang", exerciseId: "assisted-dead-hang", exerciseLabel: "Assisted Hang", unit: "seconds" } },
+    { exerciseName: "Rehab", reps: 25, weight: 0, timestamp: now, coach: { workoutId: "spine-hang", exerciseId: "assisted-dead-hang", exerciseLabel: "Assisted Hang", unit: "seconds" } },
+    { exerciseName: "Benchpress", reps: 10, weight: 90, timestamp: now }
+  ];
+  const summaries = app.context.summarizeDay(rows);
+  assert.equal(summaries.length, 3);
+  assert.equal(summaries[0].shortText, "BP1 10@90");
+  assert.equal(summaries[1].routine, true);
+  assert.equal(summaries[1].shortText, "PRIMER 2 moves");
+  assert.match(summaries[1].fullText, /Band Face Pulls: 2×15/);
+  assert.match(summaries[1].fullText, /The Founder: 2×25s/);
+  assert.equal(summaries[2].routine, true);
+  assert.equal(summaries[2].shortText, "HANG 2×25s");
+});
 
 for (const [name, markup] of [
   ["current HTML", html],
