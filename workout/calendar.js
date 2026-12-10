@@ -18,6 +18,7 @@ const CALENDAR_DAYS = 28;
 const DAYS_PER_WEEK = 7;
 const VISIBLE_WORKOUT_LINES = 4;
 const WEEKDAY_LABELS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+const COACH_ROUTINE_ORDER = ["daily-primer", "spine-hang", "foot-armor"];
 const COACH_ROUTINES = {
   "daily-primer": { badge: "PRIMER", title: "Morning Primer", color: "#5cd6c8", tint: "#123133" },
   "spine-hang": { badge: "HANG", title: "Decompression Hang", color: "#78bdf4", tint: "#142b43" },
@@ -592,7 +593,9 @@ function summarizeDay(rows) {
     ...bikeStyle
   }));
   const exerciseSummaries = Array.from(byExercise.entries()).map(([exerciseName, sets]) => summarizeExercise(exerciseName, sets));
-  const routineSummaries = Array.from(byRoutine.entries()).map(([workoutId, sets]) => summarizeRoutine(workoutId, sets));
+  const routineSummaries = Array.from(byRoutine.entries())
+    .sort(([a], [b]) => COACH_ROUTINE_ORDER.indexOf(a) - COACH_ROUTINE_ORDER.indexOf(b))
+    .map(([workoutId, sets]) => summarizeRoutine(workoutId, sets));
   return [...bikeSummaries, ...exerciseSummaries, ...routineSummaries];
 }
 

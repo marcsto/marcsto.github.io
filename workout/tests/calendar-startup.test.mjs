@@ -72,12 +72,12 @@ test("calendar collapses guided routines into compact pills instead of dumping r
   const app = calendar(html);
   const now = new Date("2026-12-07T17:00:00Z");
   const rows = [
+    { exerciseName: "Rehab", reps: 25, weight: 0, timestamp: now, coach: { workoutId: "spine-hang", exerciseId: "assisted-dead-hang", exerciseLabel: "Assisted Hang", unit: "seconds" } },
+    { exerciseName: "Rehab", reps: 25, weight: 0, timestamp: now, coach: { workoutId: "spine-hang", exerciseId: "assisted-dead-hang", exerciseLabel: "Assisted Hang", unit: "seconds" } },
     { exerciseName: "Rehab", reps: 15, weight: 0, timestamp: now, coach: { workoutId: "daily-primer", exerciseId: "band-face-pulls", exerciseLabel: "Band Face Pulls" } },
     { exerciseName: "Rehab", reps: 15, weight: 0, timestamp: now, coach: { workoutId: "daily-primer", exerciseId: "band-face-pulls", exerciseLabel: "Band Face Pulls" } },
     { exerciseName: "Abs", reps: 25, weight: 0, timestamp: now, coach: { workoutId: "daily-primer", exerciseId: "founder-hold", exerciseLabel: "The Founder", unit: "seconds" } },
     { exerciseName: "Abs", reps: 25, weight: 0, timestamp: now, coach: { workoutId: "daily-primer", exerciseId: "founder-hold", exerciseLabel: "The Founder", unit: "seconds" } },
-    { exerciseName: "Rehab", reps: 25, weight: 0, timestamp: now, coach: { workoutId: "spine-hang", exerciseId: "assisted-dead-hang", exerciseLabel: "Assisted Hang", unit: "seconds" } },
-    { exerciseName: "Rehab", reps: 25, weight: 0, timestamp: now, coach: { workoutId: "spine-hang", exerciseId: "assisted-dead-hang", exerciseLabel: "Assisted Hang", unit: "seconds" } },
     { exerciseName: "Benchpress", reps: 10, weight: 90, timestamp: now }
   ];
   const summaries = app.context.summarizeDay(rows);
